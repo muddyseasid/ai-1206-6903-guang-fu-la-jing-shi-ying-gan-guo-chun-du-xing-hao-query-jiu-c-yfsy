@@ -121,6 +121,53 @@ class TestEndToEnd(unittest.TestCase):
         self.assertEqual(int(code), 409)
         self.assertEqual(err["error"], "OPTIMISTIC_LOCK_CONFLICT")
 
+    def test_router_exposes_diameter_conflict_and_clarification_decisions(self) -> None:
+        router = create_app(db_path=self.db_path)
+        code, conflict = router.dispatch(
+            "POST",
+            "/api/workflow/resolve",
+            {
+                "raw_query": '32" 合成内层 900mm',
+                "furnace_line": "CZ-LINE-B2",
+                "process_type": "TOPCON_N_TYPE",
+                "at_utc": "2026-06-15T09:15:00Z",
+            },
+        )
+        self.assertEqual(int(code), 200)
+        self.assertEqual(conflict["decision"], "BLOCK_DIAMETER_CONFLICT")
+        self.assertEqual(conflict["diameter_conflicts"][0]["second"]["raw_text"], "900mm")
+
+        code, clarify = router.dispatch(
+            "POST",
+            "/api/workflow/resolve",
+            {
+                "raw_query": '32"',
+                "furnace_line": "CZ-LINE-B2",
+                "process_type": "UNCONFIRMED",
+                "at_utc": "2026-06-15T09:15:00Z",
+            },
+        )
+        self.assertEqual(int(code), 200)
+        self.assertEqual(clarify["decision"], "CLARIFY_PROCESS")
+        self.assertGreaterEqual(len(clarify["candidate_catalog"]), 2)
+
+        # Immediate retry over HTTP must replay without growing the audit chain.
+        before = router.engine.trace_log.verify_integrity().total_records
+        code, replay = router.dispatch(
+            "POST",
+            "/api/workflow/resolve",
+            {
+                "raw_query": '32"',
+                "furnace_line": "CZ-LINE-B2",
+                "process_type": "UNCONFIRMED",
+                "at_utc": "2026-06-15T09:15:00Z",
+            },
+        )
+        after = router.engine.trace_log.verify_integrity().total_records
+        self.assertEqual(int(code), 200)
+        self.assertTrue(replay["idempotent_replay"])
+        self.assertEqual(after, before)
+
     def test_cli_demo_and_degraded_commands_return_zero_json(self) -> None:
         buf = io.StringIO()
         with redirect_stdout(buf):

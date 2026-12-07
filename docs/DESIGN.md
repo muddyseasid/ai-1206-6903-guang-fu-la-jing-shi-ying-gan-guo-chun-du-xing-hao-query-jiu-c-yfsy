@@ -28,12 +28,15 @@
 | 非坩埚物料查询误入分类头 | 未校准概率对无关检索词给出高置信错配推荐 | 结合 Helmholtz 自由能 `E(x) = -T * LogSumExp(z / T)` 与领域词覆盖门限执行 OOD 拒识 | `src/quartz_crucible_query/crucible_prob_cal/service.py` | `tests/test_crucible_prob_cal.py` |
 | 多班次并发发布或回滚气泡词典 | 陈旧请求无条件覆盖当前激活版本，或下游继续命中旧缓存 | `BEGIN IMMEDIATE` 事务校验 `expected_version` 乐观锁，并更新 `config_hash` 广播失效下游三模块 | `src/quartz_crucible_query/quartz_dict_rollout/service.py` | `tests/test_quartz_dict_rollout.py` |
 | 离线评测集中存在无相关标准答案的样本 | 计算 `NDCG`/`MRR`/`F1` 时遭遇 `0/0` 除零异常 | 显式计数空相关样本并返回结构化状态码与安全零值，分离有效分桶统计 | `src/quartz_crucible_query/quartz_offline_eval/service.py` | `tests/test_quartz_offline_eval.py` |
+| 同一查询混写英寸与毫米且两处尺寸矛盾 | 静默采用首个尺寸，错误吸附到标准档后错发物料 | 解析器保留全部尺寸提及及原偏移，归一层统一换算毫米并按容差两两比对，超限返回 `DIAMETER_UNIT_CONFLICT`，回执点名冲突两处原始切片 | `src/quartz_crucible_query/hydroxyl_purity_norm/service.py`、`src/quartz_crucible_query/workflow.py` | `tests/test_query_governance.py` |
+| 炉台仅报尺寸的正经查货被误判 OOD，或全量召回混入其他物料 | 非坩埚词拒识门限误伤尺寸查询；无纯度约束时召回跨尺寸 SKU | 公称直径视为领域证据豁免 OOD，候选按公称直径严格过滤；工艺未确认时唯一候选直发、多候选 `CLARIFY_PROCESS` 补问 | `src/quartz_crucible_query/workflow.py` | `tests/test_query_governance.py` |
+| 相同查询重试产生重复拦截单或结论漂移 | 审计台账膨胀且同一请求结论不一致 | 以查询、炉台、工艺、时刻、候选与激活词典指纹生成确定性幂等键，命中即回放原结论与原 `trace_id`，不新增哈希链回执（持久化 `query_idempotency` 表） | `src/quartz_crucible_query/wal_ledger.py`、`src/quartz_crucible_query/workflow.py` | `tests/test_query_governance.py` |
 
 ## 4. 核心一致性与工程不变式
 - **版本单调与传播一致性**：`rollout_head.current_version` 在 SQLite WAL 中严格单调递增；每次发布或回滚生成新版本号与规范 `config_hash`，并同步写入 `module_cache_epochs` 失效 `quartz_syn_graph`、`bubble_tier_guard` 与 `crucible_trace_log`。
 - **物理防降级不变式**：任何同义改写路径或炉台候选匹配均不得将高纯合成内层（如 `SYN-ULOH`/`SYN-LOH`）或大公称直径（如 `36"`）向低纯度或小外径尺寸降级替代。
 - **审计链完整性与原子落盘**：每条改写与拦截单均串联前序 SHA-256 摘要并通过临时文件 `fsync` + `os.replace` 原子导出，防止半写损坏或篡改。
-- **幂等与确定性重放**：在相同激活词典版本与输入样本下，解析、归一、束搜索、概率校准及离线评估均不依赖随机状态，跨次运行输出完全一致。
+- **幂等与确定性重放**：在相同激活词典版本与输入样本下，解析、归一、束搜索、概率校准及离线评估均不依赖随机状态，跨次运行输出完全一致。工作流在此之上对完整生效条件（查询、炉台、工艺、评估时刻、候选入参与词典指纹）计算确定性幂等键；相同条件重试只回放首次结论与原 `trace_id`，不新增审计回执，条件变更才另落新单。
 
 ## 5. 当前范围与运行边界
 - 纯 Python 3.11 标准库离线自足运行，不依赖外部模型权重、Redis、PostgreSQL 或外部网络请求。

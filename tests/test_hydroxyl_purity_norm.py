@@ -2,12 +2,24 @@
 
 import sys
 import unittest
+from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from quartz_crucible_query.hydroxyl_purity_norm import HydroxylPurityNormService
+
+
+@dataclass(frozen=True)
+class _Mention:
+    raw_text: str
+    value: str
+    unit: str
+    orig_start: int = 0
+    orig_end: int = 0
+    clean_start: int = 0
+    clean_end: int = 0
 
 
 class TestHydroxylPurityNorm(unittest.TestCase):
@@ -65,6 +77,38 @@ class TestHydroxylPurityNorm(unittest.TestCase):
         self.assertIn("HYDROXYL_PPM_EXCEEDED", bad_res.reason_codes)
         self.assertIn("ALUMINUM_IMPURITY_EXCEEDED", bad_res.reason_codes)
         self.assertIn("CALCIUM_IMPURITY_EXCEEDED", bad_res.reason_codes)
+
+
+    def test_inch_mm_mentions_beyond_tolerance_flag_conflict(self) -> None:
+        mentions = (
+            _Mention(raw_text='32"', value="32", unit="inch", orig_start=0, orig_end=3),
+            _Mention(raw_text="900mm", value="900", unit="mm", orig_start=9, orig_end=14),
+        )
+        spec = self.norm.normalize("32", "inch", ["合成内层"], diameter_mentions=mentions)
+        self.assertFalse(spec.is_valid)
+        self.assertEqual(spec.status_code, "DIAMETER_UNIT_CONFLICT")
+        self.assertEqual(len(spec.diameter_conflicts), 1)
+        conflict = spec.diameter_conflicts[0]
+        self.assertEqual(conflict.first_mm, "812.8")
+        self.assertEqual(conflict.second_mm, "900.0")
+        self.assertEqual(conflict.delta_mm, "87.2")
+        self.assertEqual(conflict.tolerance_mm, "8.0")
+
+    def test_inch_mm_mentions_within_tolerance_do_not_conflict(self) -> None:
+        mentions = (
+            _Mention(raw_text='32"', value="32", unit="inch"),
+            _Mention(raw_text="813mm", value="813", unit="mm"),
+        )
+        spec = self.norm.normalize("32", "inch", ["合成内层"], diameter_mentions=mentions)
+        self.assertTrue(spec.is_valid)
+        self.assertEqual(spec.diameter_conflicts, ())
+        self.assertEqual(len(spec.converted_diameter_mentions), 2)
+
+    def test_consistency_check_without_mentions_keeps_legacy_behavior(self) -> None:
+        spec = self.norm.normalize("813", "mm", ["合成内层"])
+        self.assertTrue(spec.is_valid)
+        self.assertEqual(spec.status_code, "DIAMETER_SNAPPED")
+        self.assertEqual(spec.diameter_conflicts, ())
 
 
 if __name__ == "__main__":

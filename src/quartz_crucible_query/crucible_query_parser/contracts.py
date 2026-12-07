@@ -54,6 +54,31 @@ class SpanToken:
 
 
 @dataclass(frozen=True)
+class DiameterMention:
+    """One diameter occurrence in the query, anchored to the original raw slice."""
+
+    raw_text: str
+    value: str
+    unit: str
+    orig_start: int
+    orig_end: int
+    clean_start: int
+    clean_end: int
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize a single diameter mention with offsets for conflict reporting."""
+        return {
+            "raw_text": self.raw_text,
+            "value": self.value,
+            "unit": self.unit,
+            "orig_start": self.orig_start,
+            "orig_end": self.orig_end,
+            "clean_start": self.clean_start,
+            "clean_end": self.clean_end,
+        }
+
+
+@dataclass(frozen=True)
 class ParsedCrucibleQuery:
     """Structured parse output with char-level offset alignment and semantic hints."""
 
@@ -68,6 +93,8 @@ class ParsedCrucibleQuery:
     extracted_bubble_hints: tuple[str, ...]
     removed_invisible_count: int
     had_fullwidth: bool
+    diameter_mentions: tuple[DiameterMention, ...] = ()
+    extracted_process_hints: tuple[str, ...] = ()
     status_code: str = "OK"
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
@@ -82,6 +109,8 @@ class ParsedCrucibleQuery:
             "extracted_diameter_unit": self.extracted_diameter_unit,
             "extracted_purity_hints": list(self.extracted_purity_hints),
             "extracted_bubble_hints": list(self.extracted_bubble_hints),
+            "extracted_process_hints": list(self.extracted_process_hints),
+            "diameter_mentions": [mention.to_dict() for mention in self.diameter_mentions],
             "removed_invisible_count": self.removed_invisible_count,
             "had_fullwidth": self.had_fullwidth,
             "status_code": self.status_code,

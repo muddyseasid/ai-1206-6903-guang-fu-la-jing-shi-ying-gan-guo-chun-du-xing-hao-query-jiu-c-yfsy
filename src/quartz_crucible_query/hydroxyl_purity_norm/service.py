@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from quartz_crucible_query.hydroxyl_purity_norm.contracts import (
+    DiameterConflict,
     ImpurityCheckResult,
     NormalizedCrucibleSpec,
     PurityGradeSpec,
@@ -176,6 +177,78 @@ class HydroxylPurityNormService:
             warnings.append(f"Snapped {input_mm}mm to standard {best_inch}in ({best_mm}mm, delta={best_delta}mm).")
         return best_inch, best_mm, input_mm, best_delta, status, warnings
 
+    def _to_millimeters(
+        self,
+        diameter_value: str | float | Decimal | None,
+        unit: str | None,
+    ) -> Decimal | None:
+        """Convert any supported diameter mention into millimeters without range snapping."""
+        if diameter_value is None:
+            return None
+        try:
+            raw_val = Decimal(str(diameter_value))
+        except (InvalidOperation, ValueError):
+            return None
+        if raw_val <= Decimal("0"):
+            return None
+        norm_unit = (unit or "inch").strip().lower()
+        if norm_unit in {"mm", "毫米"}:
+            return raw_val.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+        if norm_unit in {"inch", "in", "寸", "英寸", '"'}:
+            return (raw_val * self.inch_to_mm).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+        return None
+
+    def check_diameter_consistency(
+        self,
+        diameter_mentions: tuple[Any, ...] | list[Any],
+    ) -> tuple[tuple[DiameterConflict, ...], tuple[dict[str, Any], ...]]:
+        """Pairwise-compare every diameter mention in mm and report pairs beyond snap tolerance."""
+        converted: list[dict[str, Any]] = []
+        for mention in diameter_mentions:
+            mm_value = self._to_millimeters(
+                getattr(mention, "value", None),
+                getattr(mention, "unit", None),
+            )
+            converted.append(
+                {
+                    "raw_text": getattr(mention, "raw_text", ""),
+                    "value": getattr(mention, "value", ""),
+                    "unit": getattr(mention, "unit", ""),
+                    "converted_mm": str(mm_value) if mm_value is not None else None,
+                    "orig_start": int(getattr(mention, "orig_start", 0)),
+                    "orig_end": int(getattr(mention, "orig_end", 0)),
+                }
+            )
+
+        conflicts: list[DiameterConflict] = []
+        for idx in range(len(converted)):
+            for jdx in range(idx + 1, len(converted)):
+                first = converted[idx]
+                second = converted[jdx]
+                if first["converted_mm"] is None or second["converted_mm"] is None:
+                    continue
+                delta = abs(Decimal(first["converted_mm"]) - Decimal(second["converted_mm"]))
+                if delta > self.tolerance_mm:
+                    conflicts.append(
+                        DiameterConflict(
+                            first_raw_text=first["raw_text"],
+                            first_unit=first["unit"],
+                            first_value=first["value"],
+                            first_mm=first["converted_mm"],
+                            second_raw_text=second["raw_text"],
+                            second_unit=second["unit"],
+                            second_value=second["value"],
+                            second_mm=second["converted_mm"],
+                            delta_mm=str(delta),
+                            tolerance_mm=str(self.tolerance_mm),
+                            first_orig_start=int(first["orig_start"]),
+                            first_orig_end=int(first["orig_end"]),
+                            second_orig_start=int(second["orig_start"]),
+                            second_orig_end=int(second["orig_end"]),
+                        )
+                    )
+        return tuple(conflicts), tuple(converted)
+
     def resolve_grade(
         self,
         purity_hints: tuple[str, ...] | list[str],
@@ -231,19 +304,36 @@ class HydroxylPurityNormService:
         diameter_unit: str | None,
         purity_hints: tuple[str, ...] | list[str],
         explicit_hydroxyl_ppm: str | float | Decimal | None = None,
+        diameter_mentions: tuple[Any, ...] | list[Any] | None = None,
     ) -> NormalizedCrucibleSpec:
         """Produce canonical physical diameter and purity specification."""
         nominal_inch, std_mm, input_mm, delta_mm, diam_status, warnings = self.convert_diameter(
             diameter_value, diameter_unit
         )
         target_grade, parsed_ppm = self.resolve_grade(purity_hints, explicit_hydroxyl_ppm)
-        is_valid = nominal_inch is not None and std_mm is not None
-        status_code = diam_status if not is_valid else ("OK" if diam_status == "OK" else diam_status)
+
+        conflicts: tuple[DiameterConflict, ...] = ()
+        converted_mentions: tuple[dict[str, Any], ...] = ()
+        if diameter_mentions:
+            conflicts, converted_mentions = self.check_diameter_consistency(diameter_mentions)
+
+        is_valid = nominal_inch is not None and std_mm is not None and not conflicts
+        if conflicts:
+            status_code = "DIAMETER_UNIT_CONFLICT"
+            warning_msg = (
+                f"Conflicting diameter mentions beyond {self.tolerance_mm}mm tolerance: "
+                f"{conflicts[0].first_raw_text} ({conflicts[0].first_mm}mm) vs "
+                f"{conflicts[0].second_raw_text} ({conflicts[0].second_mm}mm)."
+            )
+            warnings = [*warnings, warning_msg]
+        else:
+            status_code = diam_status if not is_valid else ("OK" if diam_status == "OK" else diam_status)
         digest_payload = {
             "nominal_inch": nominal_inch,
             "outer_diameter_mm": str(std_mm) if std_mm is not None else None,
             "grade_code": target_grade.grade_code,
             "max_hydroxyl_ppm": str(target_grade.max_hydroxyl_ppm),
+            "conflict_count": len(conflicts),
         }
         spec_digest = hashlib.sha256(json.dumps(digest_payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
         return NormalizedCrucibleSpec(
@@ -257,6 +347,8 @@ class HydroxylPurityNormService:
             is_valid=is_valid,
             spec_digest=spec_digest,
             warnings=tuple(warnings),
+            diameter_conflicts=conflicts,
+            converted_diameter_mentions=converted_mentions,
         )
 
     def verify_lot_compatibility(

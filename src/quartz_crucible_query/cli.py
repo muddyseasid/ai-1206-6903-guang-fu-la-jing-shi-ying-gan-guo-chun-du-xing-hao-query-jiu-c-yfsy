@@ -37,7 +37,12 @@ def build_parser() -> argparse.ArgumentParser:
     resolve_cmd = sub.add_parser("resolve", help="Resolve a single crucible query")
     resolve_cmd.add_argument("--query", required=True)
     resolve_cmd.add_argument("--furnace-line", default="CZ-LINE-A1")
-    resolve_cmd.add_argument("--process", default="TOPCON_N_TYPE")
+    resolve_cmd.add_argument(
+        "--process",
+        default="TOPCON_N_TYPE",
+        choices=["TOPCON_N_TYPE", "HJT_HIGH_LIFE", "PERC_STD", "RECHARGE_CZ", "UNCONFIRMED"],
+        help="Confirmed crystal-pulling process, or UNCONFIRMED to let the system return a candidate or ask for clarification",
+    )
     resolve_cmd.add_argument("--at-utc", default=None)
     resolve_cmd.add_argument("--sku", default=None)
 

@@ -33,6 +33,49 @@ class PurityGradeSpec:
 
 
 @dataclass(frozen=True)
+class DiameterConflict:
+    """Two diameter mentions whose converted values disagree beyond the snap tolerance."""
+
+    first_raw_text: str
+    first_unit: str
+    first_value: str
+    first_mm: str
+    second_raw_text: str
+    second_unit: str
+    second_value: str
+    second_mm: str
+    delta_mm: str
+    tolerance_mm: str
+    first_orig_start: int
+    first_orig_end: int
+    second_orig_start: int
+    second_orig_end: int
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize both conflicting mentions with their original offsets and mm values."""
+        return {
+            "first": {
+                "raw_text": self.first_raw_text,
+                "unit": self.first_unit,
+                "value": self.first_value,
+                "converted_mm": self.first_mm,
+                "orig_start": self.first_orig_start,
+                "orig_end": self.first_orig_end,
+            },
+            "second": {
+                "raw_text": self.second_raw_text,
+                "unit": self.second_unit,
+                "value": self.second_value,
+                "converted_mm": self.second_mm,
+                "orig_start": self.second_orig_start,
+                "orig_end": self.second_orig_end,
+            },
+            "delta_mm": self.delta_mm,
+            "tolerance_mm": self.tolerance_mm,
+        }
+
+
+@dataclass(frozen=True)
 class NormalizedCrucibleSpec:
     """Normalized physical outer diameter and purity specification for downstream matching."""
 
@@ -46,6 +89,8 @@ class NormalizedCrucibleSpec:
     is_valid: bool
     spec_digest: str
     warnings: tuple[str, ...] = field(default_factory=tuple)
+    diameter_conflicts: tuple[DiameterConflict, ...] = field(default_factory=tuple)
+    converted_diameter_mentions: tuple[dict[str, Any], ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize normalized physical spec into JSON-compatible dictionary."""
@@ -60,6 +105,8 @@ class NormalizedCrucibleSpec:
             "is_valid": self.is_valid,
             "spec_digest": self.spec_digest,
             "warnings": list(self.warnings),
+            "diameter_conflicts": [conflict.to_dict() for conflict in self.diameter_conflicts],
+            "converted_diameter_mentions": list(self.converted_diameter_mentions),
         }
 
 

@@ -75,5 +75,26 @@ class TestCrucibleQueryParser(unittest.TestCase):
         )
 
 
+    def test_all_diameter_mentions_are_retained_with_offsets(self) -> None:
+        raw = '32" 合成内层 813mm'
+        parsed = self.parser.parse(raw)
+        self.assertEqual(len(parsed.diameter_mentions), 2)
+        inch_mention, mm_mention = parsed.diameter_mentions
+        self.assertEqual(inch_mention.unit, "inch")
+        self.assertEqual(inch_mention.value, "32")
+        self.assertEqual(raw[inch_mention.orig_start:inch_mention.orig_end], '32"')
+        self.assertEqual(mm_mention.unit, "mm")
+        self.assertEqual(mm_mention.value, "813")
+        self.assertEqual(raw[mm_mention.orig_start:mm_mention.orig_end], "813mm")
+        # Legacy first-diameter fields remain backward compatible.
+        self.assertEqual(parsed.extracted_diameter_value, "32")
+        self.assertEqual(parsed.extracted_diameter_unit, "inch")
+
+    def test_process_method_hints_are_collected_separately(self) -> None:
+        parsed = self.parser.parse("32英寸 TOPCON 合成内层")
+        self.assertIn("TOPCON_N_TYPE", parsed.extracted_process_hints)
+        self.assertNotIn("TOPCON_N_TYPE", parsed.extracted_purity_hints)
+
+
 if __name__ == "__main__":
     unittest.main()

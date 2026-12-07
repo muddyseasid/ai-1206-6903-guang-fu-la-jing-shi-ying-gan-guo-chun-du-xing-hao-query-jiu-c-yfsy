@@ -7,6 +7,7 @@ import unicodedata
 
 from quartz_crucible_query.crucible_query_parser.contracts import (
     CharSpan,
+    DiameterMention,
     ParsedCrucibleQuery,
     SpanToken,
     TokenType,
@@ -148,6 +149,8 @@ class CrucibleQueryParserService:
                 extracted_bubble_hints=(),
                 removed_invisible_count=removed_invisible,
                 had_fullwidth=had_fullwidth,
+                diameter_mentions=(),
+                extracted_process_hints=(),
                 status_code="EMPTY_QUERY",
                 warnings=("Query is empty after stripping invisible or whitespace characters.",),
             )
@@ -258,6 +261,18 @@ class CrucibleQueryParserService:
         tokens.sort(key=lambda t: (t.clean_start, t.clean_end))
 
         diam_tokens = [t for t in tokens if t.token_type == TokenType.DIAMETER]
+        diameter_mentions = tuple(
+            DiameterMention(
+                raw_text=tok.raw_text,
+                value=tok.parsed_value or "",
+                unit=tok.unit or "",
+                orig_start=tok.orig_start,
+                orig_end=tok.orig_end,
+                clean_start=tok.clean_start,
+                clean_end=tok.clean_end,
+            )
+            for tok in diam_tokens
+        )
         purity_hints = tuple(
             t.norm_text
             for t in tokens
@@ -265,6 +280,9 @@ class CrucibleQueryParserService:
         )
         bubble_hints = tuple(
             t.norm_text for t in tokens if t.token_type == TokenType.BUBBLE_GRADE
+        )
+        process_hints = tuple(
+            dict.fromkeys(t.norm_text for t in tokens if t.token_type == TokenType.PROCESS_METHOD)
         )
 
         status_code = "OK"
@@ -285,6 +303,8 @@ class CrucibleQueryParserService:
             extracted_bubble_hints=bubble_hints,
             removed_invisible_count=removed_invisible,
             had_fullwidth=had_fullwidth,
+            diameter_mentions=diameter_mentions,
+            extracted_process_hints=process_hints,
             status_code=status_code,
             warnings=tuple(warnings),
         )

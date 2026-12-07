@@ -210,6 +210,15 @@ class WalLedger:
                     record_hash TEXT NOT NULL,
                     created_at_utc TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS query_idempotency (
+                    idempotency_key TEXT PRIMARY KEY,
+                    dict_version INTEGER NOT NULL,
+                    decision TEXT NOT NULL,
+                    trace_seq_id INTEGER,
+                    result_json TEXT NOT NULL,
+                    created_at_utc TEXT NOT NULL
+                );
                 """
             )
 
@@ -340,6 +349,50 @@ class WalLedger:
                 ).fetchone()
                 conn.execute("COMMIT;")
                 return int(row["invalidation_count"]) if row else 1
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+
+    def find_idempotent_replay(self, idempotency_key: str) -> dict[str, Any] | None:
+        """Return a stored replay record for an idempotency key, or None on first sight."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM query_idempotency WHERE idempotency_key = ?;",
+                (idempotency_key,),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "idempotency_key": str(row["idempotency_key"]),
+            "dict_version": int(row["dict_version"]),
+            "decision": str(row["decision"]),
+            "trace_seq_id": int(row["trace_seq_id"]) if row["trace_seq_id"] is not None else None,
+            "result_json": str(row["result_json"]),
+            "created_at_utc": str(row["created_at_utc"]),
+        }
+
+    def store_idempotent_replay(
+        self,
+        idempotency_key: str,
+        dict_version: int,
+        decision: str,
+        result_json: str,
+        trace_seq_id: int | None = None,
+    ) -> None:
+        """Persist the canonical result for an idempotency key; ignore racing duplicate inserts."""
+        now = utc_now_iso()
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO query_idempotency (
+                        idempotency_key, dict_version, decision, trace_seq_id, result_json, created_at_utc
+                    ) VALUES (?, ?, ?, ?, ?, ?);
+                    """,
+                    (idempotency_key, int(dict_version), decision, trace_seq_id, result_json, now),
+                )
+                conn.execute("COMMIT;")
             except Exception:
                 conn.execute("ROLLBACK;")
                 raise

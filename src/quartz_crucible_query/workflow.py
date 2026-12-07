@@ -25,10 +25,22 @@ from quartz_crucible_query.wal_ledger import (
     OptimisticLockConflictError,
     WalLedger,
     WindowOverlapError,
+    canonical_json,
+    canonical_sha256,
     default_repo_root,
     load_json_config,
     utc_now_iso,
 )
+
+UNCONFIRMED_PROCESS = "UNCONFIRMED"
+_KNOWN_PROCESS_TYPES = frozenset(
+    {"TOPCON_N_TYPE", "HJT_HIGH_LIFE", "PERC_STD", "RECHARGE_CZ"}
+)
+_PROCESS_HINT_TO_CODE = {
+    "TOPCON_N_TYPE": "TOPCON_N_TYPE",
+    "HJT_HIGH_LIFE": "HJT_HIGH_LIFE",
+    "PERC_STD": "PERC_STD",
+}
 
 
 class CrucibleQueryEngine:
@@ -104,6 +116,69 @@ class CrucibleQueryEngine:
                 return sku
         return self.catalog["crucible_skus"][0]
 
+    def _skus_matching_diameter(self, nominal_inch: int | None) -> list[dict[str, Any]]:
+        """Return catalog SKUs sharing the requested nominal diameter, ordered deterministically."""
+        if nominal_inch is None:
+            return list(self.catalog.get("crucible_skus", []))
+        return [
+            sku
+            for sku in self.catalog.get("crucible_skus", [])
+            if int(sku["nominal_inch"]) == nominal_inch
+        ]
+
+    @staticmethod
+    def _resolve_process_type(process_type: str | None, parsed: Any) -> tuple[str, bool]:
+        """Decide the effective process and whether the caller explicitly confirmed one."""
+        if process_type and str(process_type).strip().upper() in _KNOWN_PROCESS_TYPES:
+            return str(process_type).strip().upper(), True
+        for hint in getattr(parsed, "extracted_process_hints", ()):
+            mapped = _PROCESS_HINT_TO_CODE.get(hint)
+            if mapped in _KNOWN_PROCESS_TYPES:
+                return mapped, True
+        return UNCONFIRMED_PROCESS, False
+
+    def _idempotency_key(
+        self,
+        raw_query: str,
+        furnace_line: str,
+        process_type: str,
+        at_utc: str,
+        candidate_sku_id: str | None,
+        candidate_logits: list[float] | None,
+    ) -> str:
+        """Build a deterministic key covering the full query and its effective evaluation conditions."""
+        snap = self.ledger.get_active_snapshot()
+        payload = {
+            "raw_query": raw_query,
+            "furnace_line": furnace_line,
+            "process_type": process_type,
+            "at_utc": at_utc,
+            "candidate_sku_id": candidate_sku_id,
+            "candidate_logits": list(candidate_logits) if candidate_logits is not None else None,
+            "dict_version": snap.version_id,
+            "config_hash": snap.config_hash,
+        }
+        return canonical_sha256(payload)
+
+    @staticmethod
+    def _has_domain_evidence(parsed: Any) -> bool:
+        """A recognized diameter alone is legitimate crucible lookup evidence, not OOD."""
+        return bool(
+            parsed.extracted_purity_hints
+            or parsed.extracted_bubble_hints
+            or parsed.diameter_mentions
+        )
+
+    @staticmethod
+    def _annotate_replay(result: dict[str, Any], replay: dict[str, Any]) -> dict[str, Any]:
+        result = dict(result)
+        result["idempotent_replay"] = True
+        result["idempotency_key"] = replay["idempotency_key"]
+        if "trace_receipt" in result and isinstance(result["trace_receipt"], dict):
+            result["trace_receipt"] = dict(result["trace_receipt"])
+            result["trace_receipt"]["replayed"] = True
+        return result
+
     def resolve_query(
         self,
         raw_query: str,
@@ -113,10 +188,95 @@ class CrucibleQueryEngine:
         candidate_sku_id: str | None = None,
         candidate_logits: list[float] | None = None,
     ) -> dict[str, Any]:
-        """Run full query parsing, normalization, rewrite search, OOD gate, bubble guard, and trace logging."""
+        """Run full query parsing, normalization, rewrite search, OOD gate, bubble guard, and trace logging.
+
+        Idempotent: an identical query under identical effective conditions (active dictionary
+        version, furnace line, process, evaluation instant, candidate inputs) replays the stored
+        conclusion without appending a second trace receipt.
+        """
+        parsed_first = self.parser.parse(raw_query)
+        effective_process, process_confirmed = self._resolve_process_type(process_type, parsed_first)
         eval_ts = at_utc or utc_now_iso()
-        parsed = self.parser.parse(raw_query)
-        has_domain_tokens = bool(parsed.extracted_purity_hints or parsed.extracted_bubble_hints)
+        idempotency_key = self._idempotency_key(
+            raw_query=raw_query,
+            furnace_line=furnace_line,
+            process_type=effective_process,
+            at_utc=eval_ts,
+            candidate_sku_id=candidate_sku_id,
+            candidate_logits=candidate_logits,
+        )
+        replay = self.ledger.find_idempotent_replay(idempotency_key)
+        if replay is not None:
+            cached = json.loads(replay["result_json"])
+            return self._annotate_replay(cached, replay)
+
+        result = self._resolve_query_once(
+            parsed=parsed_first,
+            raw_query=raw_query,
+            furnace_line=furnace_line,
+            effective_process=effective_process,
+            process_confirmed=process_confirmed,
+            eval_ts=eval_ts,
+            candidate_sku_id=candidate_sku_id,
+            candidate_logits=candidate_logits,
+        )
+        self.ledger.store_idempotent_replay(
+            idempotency_key=idempotency_key,
+            dict_version=self.ledger.get_active_snapshot().version_id,
+            decision=str(result.get("decision", "UNKNOWN")),
+            result_json=canonical_json(result),
+            trace_seq_id=(
+                result["trace_receipt"]["seq_id"]
+                if isinstance(result.get("trace_receipt"), dict) and "seq_id" in result["trace_receipt"]
+                else None
+            ),
+        )
+        result = dict(result)
+        result["idempotent_replay"] = False
+        result["idempotency_key"] = idempotency_key
+        return result
+
+    def _record_and_return(
+        self,
+        *,
+        raw_query: str,
+        canonical_spec: str,
+        decision: str,
+        block_reason: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        receipt = self.trace_log.append_receipt(
+            raw_query=raw_query,
+            canonical_spec=canonical_spec,
+            decision=decision,
+            block_reason=block_reason,
+            payload=payload,
+        )
+        body: dict[str, Any] = {
+            "decision": decision,
+            "reason_code": block_reason,
+            "canonical_spec": canonical_spec,
+            "trace_receipt": receipt.to_dict(),
+        }
+        body.update(payload)
+        return body
+
+    def _resolve_query_once(
+        self,
+        *,
+        parsed: Any,
+        raw_query: str,
+        furnace_line: str,
+        effective_process: str,
+        process_confirmed: bool,
+        eval_ts: str,
+        candidate_sku_id: str | None,
+        candidate_logits: list[float] | None,
+    ) -> dict[str, Any]:
+        has_domain_tokens = self._has_domain_evidence(parsed)
+        size_only = bool(parsed.diameter_mentions) and not (
+            parsed.extracted_purity_hints or parsed.extracted_bubble_hints
+        )
 
         logits = candidate_logits if candidate_logits is not None else (
             [8.5, 2.0, -3.5, -9.0] if has_domain_tokens else [-4.0, -4.3, -4.6, -5.0]
@@ -128,58 +288,54 @@ class CrucibleQueryEngine:
         )
 
         if parsed.status_code == "EMPTY_QUERY":
-            receipt = self.trace_log.append_receipt(
+            return self._record_and_return(
                 raw_query=raw_query,
                 canonical_spec="EMPTY",
                 decision="REJECT_EMPTY",
                 block_reason="EMPTY_QUERY",
-                payload={"parsed": parsed.to_dict()},
+                payload={"parsed": parsed.to_dict(), "calibration": prob_result.to_dict()},
             )
-            return {
-                "decision": "REJECT_EMPTY",
-                "reason_code": "EMPTY_QUERY",
-                "parsed": parsed.to_dict(),
-                "calibration": prob_result.to_dict(),
-                "trace_receipt": receipt.to_dict(),
-            }
 
         if prob_result.is_ood:
-            receipt = self.trace_log.append_receipt(
+            return self._record_and_return(
                 raw_query=raw_query,
                 canonical_spec="OOD_REJECTED",
                 decision="REJECT_OOD",
                 block_reason=prob_result.reason_code,
                 payload={"parsed": parsed.to_dict(), "calibration": prob_result.to_dict()},
             )
-            return {
-                "decision": "REJECT_OOD",
-                "reason_code": prob_result.reason_code,
-                "parsed": parsed.to_dict(),
-                "calibration": prob_result.to_dict(),
-                "trace_receipt": receipt.to_dict(),
-            }
 
         norm_spec = self.normalizer.normalize(
             diameter_value=parsed.extracted_diameter_value,
             diameter_unit=parsed.extracted_diameter_unit,
             purity_hints=parsed.extracted_purity_hints,
+            diameter_mentions=parsed.diameter_mentions,
         )
         if not norm_spec.is_valid:
-            receipt = self.trace_log.append_receipt(
+            if norm_spec.status_code == "DIAMETER_UNIT_CONFLICT":
+                return self._record_and_return(
+                    raw_query=raw_query,
+                    canonical_spec=f"INVALID-{norm_spec.status_code}",
+                    decision="BLOCK_DIAMETER_CONFLICT",
+                    block_reason="DIAMETER_UNIT_CONFLICT",
+                    payload={
+                        "parsed": parsed.to_dict(),
+                        "normalized_spec": norm_spec.to_dict(),
+                        "calibration": prob_result.to_dict(),
+                        "diameter_conflicts": [c.to_dict() for c in norm_spec.diameter_conflicts],
+                    },
+                )
+            return self._record_and_return(
                 raw_query=raw_query,
                 canonical_spec=f"INVALID-{norm_spec.status_code}",
                 decision="BLOCK_INVALID_SPEC",
                 block_reason=norm_spec.status_code,
-                payload={"parsed": parsed.to_dict(), "normalized_spec": norm_spec.to_dict()},
+                payload={
+                    "parsed": parsed.to_dict(),
+                    "normalized_spec": norm_spec.to_dict(),
+                    "calibration": prob_result.to_dict(),
+                },
             )
-            return {
-                "decision": "BLOCK_INVALID_SPEC",
-                "reason_code": norm_spec.status_code,
-                "parsed": parsed.to_dict(),
-                "normalized_spec": norm_spec.to_dict(),
-                "calibration": prob_result.to_dict(),
-                "trace_receipt": receipt.to_dict(),
-            }
 
         seeds = list(parsed.extracted_purity_hints) + list(parsed.extracted_bubble_hints)
         if not seeds:
@@ -191,6 +347,61 @@ class CrucibleQueryEngine:
             requested_inch=norm_spec.nominal_inch,
         )
 
+        # Size-only furnace lookup is legitimate, but recall stays diameter-scoped.
+        # With an unconfirmed process the system decides: a single diameter candidate is
+        # returned directly; multiple candidates trigger a clarifying question instead of
+        # broad recall that could mix in unrelated material.
+        if size_only and not process_confirmed:
+            diameter_candidates = self._skus_matching_diameter(norm_spec.nominal_inch)
+            candidate_catalog = [
+                {
+                    "sku_id": sku["sku_id"],
+                    "nominal_inch": int(sku["nominal_inch"]),
+                    "grade_code": sku["grade_code"],
+                    "bubble_tier": sku["bubble_tier"],
+                }
+                for sku in diameter_candidates
+            ]
+            canonical_spec = (
+                f"{norm_spec.nominal_inch}in-{norm_spec.target_grade.grade_code}-"
+                f"OH<={norm_spec.target_grade.max_hydroxyl_ppm}ppm"
+            )
+            base_payload: dict[str, Any] = {
+                "parsed": parsed.to_dict(),
+                "normalized_spec": norm_spec.to_dict(),
+                "rewrite_graph": rewrite_report.to_dict(),
+                "calibration": prob_result.to_dict(),
+                "candidate_catalog": candidate_catalog,
+                "process_confirmed": False,
+                "effective_process": effective_process,
+                "size_only_lookup": True,
+                "bubble_review_process": None,
+            }
+            if len(diameter_candidates) == 1:
+                sku = diameter_candidates[0]
+                impurity_check = self.normalizer.verify_lot_compatibility(
+                    target_spec=norm_spec,
+                    lot_hydroxyl_ppm=sku["hydroxyl_ppm"],
+                    lot_al_ppm=sku["al_ppm"],
+                    lot_ca_ppm=sku["ca_ppm"],
+                    lot_fe_ppm=sku["fe_ppm"],
+                )
+                base_payload["impurity_check"] = impurity_check.to_dict()
+                return self._record_and_return(
+                    raw_query=raw_query,
+                    canonical_spec=canonical_spec,
+                    decision="RETURN_CANDIDATE",
+                    block_reason="OK_SINGLE_DIAMETER_CANDIDATE",
+                    payload=base_payload,
+                )
+            return self._record_and_return(
+                raw_query=raw_query,
+                canonical_spec=canonical_spec,
+                decision="CLARIFY_PROCESS",
+                block_reason="PROCESS_UNCONFIRMED_MULTIPLE_CANDIDATES",
+                payload=base_payload,
+            )
+
         sku = self._select_candidate_sku(
             nominal_inch=norm_spec.nominal_inch,
             target_grade_code=norm_spec.target_grade.grade_code,
@@ -198,7 +409,7 @@ class CrucibleQueryEngine:
         )
         guard_verdict = self.bubble_guard.check_sku_guard(
             furnace_line=furnace_line,
-            process_type=process_type,
+            process_type=effective_process,
             candidate_sku=sku,
             requested_inch=norm_spec.nominal_inch,
             requested_min_purity_rank=norm_spec.target_grade.purity_rank,
@@ -228,29 +439,33 @@ class CrucibleQueryEngine:
             f"{norm_spec.nominal_inch}in-{norm_spec.target_grade.grade_code}-"
             f"OH<={norm_spec.target_grade.max_hydroxyl_ppm}ppm"
         )
-        receipt = self.trace_log.append_receipt(
-            raw_query=raw_query,
-            canonical_spec=canonical_spec,
-            decision=decision,
-            block_reason=reason_code,
-            payload={
-                "rewrite_graph": rewrite_report.to_dict(),
-                "bubble_guard": guard_verdict.to_dict(),
-                "impurity_check": impurity_check.to_dict(),
-            },
-        )
-        return {
-            "decision": decision,
-            "reason_code": reason_code,
-            "canonical_spec": canonical_spec,
+        purity_alias_present = bool(parsed.extracted_purity_hints or parsed.extracted_bubble_hints)
+        payload: dict[str, Any] = {
             "parsed": parsed.to_dict(),
             "normalized_spec": norm_spec.to_dict(),
             "rewrite_graph": rewrite_report.to_dict(),
             "bubble_guard": guard_verdict.to_dict(),
             "impurity_check": impurity_check.to_dict(),
             "calibration": prob_result.to_dict(),
-            "trace_receipt": receipt.to_dict(),
+            "process_confirmed": process_confirmed,
+            "effective_process": effective_process,
+            "size_only_lookup": size_only,
+            "purity_alias_present": purity_alias_present,
+            "bubble_review_process": effective_process,
         }
+        if not purity_alias_present:
+            payload["purity_default_note"] = (
+                f"No purity colloquial name supplied; defaulted grade to "
+                f"{norm_spec.target_grade.grade_code}; bubble review applied under process "
+                f"{effective_process}."
+            )
+        return self._record_and_return(
+            raw_query=raw_query,
+            canonical_spec=canonical_spec,
+            decision=decision,
+            block_reason=reason_code,
+            payload=payload,
+        )
 
     def run_demo_suite(self) -> dict[str, Any]:
         """Execute representative sample queries and verify end-to-end ledger integrity."""
