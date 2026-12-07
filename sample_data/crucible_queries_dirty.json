@@ -1,0 +1,59 @@
+{
+  "dataset_name": "shopfloor_crucible_queries",
+  "cases": [
+    {
+      "case_id": "Q-CLEAN-32-ULOH",
+      "raw_query": "32\" 合成内层 免羟基 真空无泡 石英坩埚",
+      "furnace_line": "CZ-LINE-A1",
+      "process_type": "HJT_HIGH_LIFE",
+      "at_utc": "2026-06-15T08:30:00Z",
+      "candidate_sku": "QC-32-SYN-ULOH-B0",
+      "candidate_logits": [12.4, 2.1, -4.5, -18.0]
+    },
+    {
+      "case_id": "Q-DIRTY-FULLWIDTH-ZWS",
+      "raw_query": "\ufeff３２″　\u200b高纯内层\u00a0低羟\u200d电弧少泡 813mm",
+      "furnace_line": "CZ-LINE-B2",
+      "process_type": "TOPCON_N_TYPE",
+      "at_utc": "2026-06-15T09:15:00Z",
+      "candidate_sku": "QC-32-SYN-LOH-B1",
+      "candidate_logits": [480.0, 472.0, -490.0, -500.0]
+    },
+    {
+      "case_id": "Q-DOWNGRADE-BLOCK",
+      "raw_query": "３６英寸\u200b N型长晶专用 免羟基 石英坩埚",
+      "furnace_line": "CZ-LINE-C3",
+      "process_type": "TOPCON_N_TYPE",
+      "at_utc": "2026-06-15T10:00:00Z",
+      "candidate_sku": "QC-36-NAT-STD-B3",
+      "candidate_logits": [9.5, 4.2, -3.1, -12.0]
+    },
+    {
+      "case_id": "Q-MM-ROUNDING-34",
+      "raw_query": "864mm 双层合成 真空无泡",
+      "furnace_line": "CZ-LINE-A2",
+      "process_type": "HJT_HIGH_LIFE",
+      "at_utc": "2026-06-15T11:20:00Z",
+      "candidate_sku": "QC-34-SYN-ULOH-B0",
+      "candidate_logits": [15.2, 3.0, -8.0, -22.0]
+    },
+    {
+      "case_id": "Q-OOD-NON-CRUCIBLE",
+      "raw_query": "碳碳复合材料导流筒 石墨保温毡 1200mm",
+      "furnace_line": "CZ-LINE-A1",
+      "process_type": "TOPCON_N_TYPE",
+      "at_utc": "2026-06-15T12:00:00Z",
+      "candidate_sku": "QC-32-SYN-LOH-B1",
+      "candidate_logits": [-4.2, -4.5, -4.8, -5.1]
+    },
+    {
+      "case_id": "Q-OUT-OF-RANGE-DIAM",
+      "raw_query": "48英寸 合成内层 低羟",
+      "furnace_line": "CZ-LINE-D1",
+      "process_type": "PERC_STD",
+      "at_utc": "2026-06-15T13:45:00Z",
+      "candidate_sku": "QC-36-SYN-LOH-B1",
+      "candidate_logits": [5.0, 1.0, -2.0, -6.0]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+[build-system]
+requires = []
+build-backend = ""
+
+[project]
+name = "quartz-crucible-query"
+version = "1.0.0"
+description = "Photovoltaic Czochralski quartz crucible purity query rewrite and micro-bubble dictionary rollout engine (Python 3.11 standard library only)"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

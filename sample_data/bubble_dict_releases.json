@@ -1,0 +1,79 @@
+{
+  "rollout_scenarios": [
+    {
+      "scenario_id": "RELEASE-V2-STRICT-TOPCON",
+      "expected_version": 1,
+      "version_tag": "v2.0.0-topcon-tight",
+      "effective_start_utc": "2026-06-01T00:00:00Z",
+      "effective_end_utc": "2026-12-31T23:59:59Z",
+      "actor": "cz_process_lead",
+      "bubble_rules": {
+        "TOPCON_N_TYPE": {
+          "max_area_ratio_pct": "0.08",
+          "max_bubble_diameter_mm": "0.12",
+          "min_tier": "B0_ULTRA_CLEAR"
+        },
+        "HJT_HIGH_LIFE": {
+          "max_area_ratio_pct": "0.05",
+          "max_bubble_diameter_mm": "0.10",
+          "min_tier": "B0_ULTRA_CLEAR"
+        },
+        "PERC_STD": {
+          "max_area_ratio_pct": "0.35",
+          "max_bubble_diameter_mm": "0.30",
+          "min_tier": "B2_STANDARD"
+        },
+        "RECHARGE_CZ": {
+          "max_area_ratio_pct": "0.10",
+          "max_bubble_diameter_mm": "0.15",
+          "min_tier": "B1_LOW_BUBBLE"
+        }
+      },
+      "synonym_edges": [
+        {"src": "免羟基", "dst": "超低羟基", "weight": -0.05, "src_grade": "SYN-ULOH", "dst_grade": "SYN-ULOH"},
+        {"src": "超低羟基", "dst": "SYN-ULOH", "weight": -0.04, "src_grade": "SYN-ULOH", "dst_grade": "SYN-ULOH"},
+        {"src": "低羟", "dst": "合成低羟基", "weight": -0.08, "src_grade": "SYN-LOH", "dst_grade": "SYN-LOH"},
+        {"src": "合成低羟基", "dst": "SYN-LOH", "weight": -0.05, "src_grade": "SYN-LOH", "dst_grade": "SYN-LOH"},
+        {"src": "合成内层", "dst": "合成低羟基", "weight": -0.10, "src_grade": "SYN-LOH", "dst_grade": "SYN-LOH"},
+        {"src": "电弧少泡", "dst": "B0_ULTRA_CLEAR", "weight": -0.06, "src_grade": "SYN-ULOH", "dst_grade": "SYN-ULOH"}
+      ]
+    },
+    {
+      "scenario_id": "CYCLIC-ALIAS-TEST-DICT",
+      "expected_version": 2,
+      "version_tag": "v2.1.0-cyclic-vendor",
+      "effective_start_utc": "2026-07-01T00:00:00Z",
+      "effective_end_utc": "2026-09-01T00:00:00Z",
+      "actor": "vendor_import",
+      "bubble_rules": {
+        "TOPCON_N_TYPE": {
+          "max_area_ratio_pct": "0.10",
+          "max_bubble_diameter_mm": "0.15",
+          "min_tier": "B1_LOW_BUBBLE"
+        }
+      },
+      "synonym_edges": [
+        {"src": "高纯内层", "dst": "低羟合成", "weight": -0.10, "src_grade": "SYN-LOH", "dst_grade": "SYN-LOH"},
+        {"src": "低羟合成", "dst": "免羟基砂", "weight": -0.10, "src_grade": "SYN-LOH", "dst_grade": "SYN-ULOH"},
+        {"src": "免羟基砂", "dst": "高纯内层", "weight": -0.10, "src_grade": "SYN-ULOH", "dst_grade": "SYN-LOH"},
+        {"src": "免羟基砂", "dst": "SYN-ULOH", "weight": -0.04, "src_grade": "SYN-ULOH", "dst_grade": "SYN-ULOH"}
+      ]
+    },
+    {
+      "scenario_id": "OVERLAP-WINDOW-REJECT",
+      "expected_version": 2,
+      "version_tag": "v2.2.0-overlap-window",
+      "effective_start_utc": "2026-06-15T12:00:00Z",
+      "effective_end_utc": "2026-08-01T00:00:00Z",
+      "actor": "shift_b_operator",
+      "bubble_rules": {
+        "TOPCON_N_TYPE": {
+          "max_area_ratio_pct": "0.15",
+          "max_bubble_diameter_mm": "0.20",
+          "min_tier": "B1_LOW_BUBBLE"
+        }
+      },
+      "synonym_edges": []
+    }
+  ]
+}

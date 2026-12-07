@@ -1,0 +1,146 @@
+{
+  "catalog_version": "2026.12-seed",
+  "initial_dict_edition": {
+    "version_tag": "v1.0.0-baseline",
+    "effective_start_utc": "2026-01-01T00:00:00Z",
+    "effective_end_utc": "2026-12-31T23:59:59Z",
+    "bubble_rules": {
+      "TOPCON_N_TYPE": {
+        "max_area_ratio_pct": "0.15",
+        "max_bubble_diameter_mm": "0.20",
+        "min_tier": "B1_LOW_BUBBLE"
+      },
+      "HJT_HIGH_LIFE": {
+        "max_area_ratio_pct": "0.05",
+        "max_bubble_diameter_mm": "0.10",
+        "min_tier": "B0_ULTRA_CLEAR"
+      },
+      "PERC_STD": {
+        "max_area_ratio_pct": "0.40",
+        "max_bubble_diameter_mm": "0.35",
+        "min_tier": "B2_STANDARD"
+      },
+      "RECHARGE_CZ": {
+        "max_area_ratio_pct": "0.12",
+        "max_bubble_diameter_mm": "0.18",
+        "min_tier": "B1_LOW_BUBBLE"
+      }
+    },
+    "synonym_edges": [
+      {"src": "免羟基", "dst": "超低羟基", "weight": -0.05, "src_grade": "SYN-ULOH", "dst_grade": "SYN-ULOH"},
+      {"src": "超低羟基", "dst": "SYN-ULOH", "weight": -0.04, "src_grade": "SYN-ULOH", "dst_grade": "SYN-ULOH"},
+      {"src": "低羟", "dst": "合成低羟基", "weight": -0.08, "src_grade": "SYN-LOH", "dst_grade": "SYN-LOH"},
+      {"src": "合成低羟基", "dst": "SYN-LOH", "weight": -0.05, "src_grade": "SYN-LOH", "dst_grade": "SYN-LOH"},
+      {"src": "合成内层", "dst": "合成低羟基", "weight": -0.10, "src_grade": "SYN-LOH", "dst_grade": "SYN-LOH"},
+      {"src": "双层合成", "dst": "SYN-ULOH", "weight": -0.12, "src_grade": "SYN-ULOH", "dst_grade": "SYN-ULOH"},
+      {"src": "合成标准", "dst": "SYN-STD", "weight": -0.06, "src_grade": "SYN-STD", "dst_grade": "SYN-STD"},
+      {"src": "高纯内层", "dst": "合成低羟基", "weight": -0.09, "src_grade": "SYN-LOH", "dst_grade": "SYN-LOH"},
+      {"src": "东海高纯砂", "dst": "NAT-HP", "weight": -0.08, "src_grade": "NAT-HP", "dst_grade": "NAT-HP"},
+      {"src": "高纯天然砂", "dst": "NAT-HP", "weight": -0.06, "src_grade": "NAT-HP", "dst_grade": "NAT-HP"},
+      {"src": "普通天然砂", "dst": "NAT-STD", "weight": -0.05, "src_grade": "NAT-STD", "dst_grade": "NAT-STD"},
+      {"src": "电弧少泡", "dst": "B1_LOW_BUBBLE", "weight": -0.07, "src_grade": "SYN-LOH", "dst_grade": "SYN-LOH"},
+      {"src": "真空无泡", "dst": "B0_ULTRA_CLEAR", "weight": -0.04, "src_grade": "SYN-ULOH", "dst_grade": "SYN-ULOH"},
+      {"src": "N型长晶专用", "dst": "SYN-ULOH", "weight": -0.07, "src_grade": "SYN-ULOH", "dst_grade": "SYN-ULOH"}
+    ]
+  },
+  "crucible_skus": [
+    {
+      "sku_id": "QC-32-SYN-ULOH-B0",
+      "nominal_inch": 32,
+      "outer_diameter_mm": "812.8",
+      "grade_code": "SYN-ULOH",
+      "bubble_tier": "B0_ULTRA_CLEAR",
+      "hydroxyl_ppm": "3.8",
+      "al_ppm": "6.5",
+      "ca_ppm": "0.3",
+      "fe_ppm": "0.10",
+      "bubble_area_pct": "0.03",
+      "max_bubble_mm": "0.08",
+      "fusion_process": "ARC_VACUUM_SYN"
+    },
+    {
+      "sku_id": "QC-32-SYN-LOH-B1",
+      "nominal_inch": 32,
+      "outer_diameter_mm": "812.8",
+      "grade_code": "SYN-LOH",
+      "bubble_tier": "B1_LOW_BUBBLE",
+      "hydroxyl_ppm": "11.5",
+      "al_ppm": "10.2",
+      "ca_ppm": "0.6",
+      "fe_ppm": "0.20",
+      "bubble_area_pct": "0.11",
+      "max_bubble_mm": "0.16",
+      "fusion_process": "ARC_VACUUM_SYN"
+    },
+    {
+      "sku_id": "QC-34-SYN-ULOH-B0",
+      "nominal_inch": 34,
+      "outer_diameter_mm": "863.6",
+      "grade_code": "SYN-ULOH",
+      "bubble_tier": "B0_ULTRA_CLEAR",
+      "hydroxyl_ppm": "4.2",
+      "al_ppm": "7.0",
+      "ca_ppm": "0.35",
+      "fe_ppm": "0.12",
+      "bubble_area_pct": "0.04",
+      "max_bubble_mm": "0.09",
+      "fusion_process": "ARC_VACUUM_SYN"
+    },
+    {
+      "sku_id": "QC-36-SYN-LOH-B1",
+      "nominal_inch": 36,
+      "outer_diameter_mm": "914.4",
+      "grade_code": "SYN-LOH",
+      "bubble_tier": "B1_LOW_BUBBLE",
+      "hydroxyl_ppm": "13.0",
+      "al_ppm": "11.0",
+      "ca_ppm": "0.7",
+      "fe_ppm": "0.22",
+      "bubble_area_pct": "0.13",
+      "max_bubble_mm": "0.18",
+      "fusion_process": "ARC_VACUUM_SYN"
+    },
+    {
+      "sku_id": "QC-28-SYN-STD-B2",
+      "nominal_inch": 28,
+      "outer_diameter_mm": "711.2",
+      "grade_code": "SYN-STD",
+      "bubble_tier": "B2_STANDARD",
+      "hydroxyl_ppm": "24.0",
+      "al_ppm": "16.0",
+      "ca_ppm": "1.0",
+      "fe_ppm": "0.35",
+      "bubble_area_pct": "0.30",
+      "max_bubble_mm": "0.28",
+      "fusion_process": "ARC_STANDARD"
+    },
+    {
+      "sku_id": "QC-32-NAT-HP-B2",
+      "nominal_inch": 32,
+      "outer_diameter_mm": "812.8",
+      "grade_code": "NAT-HP",
+      "bubble_tier": "B2_STANDARD",
+      "hydroxyl_ppm": "58.0",
+      "al_ppm": "22.0",
+      "ca_ppm": "1.8",
+      "fe_ppm": "0.60",
+      "bubble_area_pct": "0.35",
+      "max_bubble_mm": "0.32",
+      "fusion_process": "ARC_NATURAL"
+    },
+    {
+      "sku_id": "QC-36-NAT-STD-B3",
+      "nominal_inch": 36,
+      "outer_diameter_mm": "914.4",
+      "grade_code": "NAT-STD",
+      "bubble_tier": "B3_REJECT_HIGH_BUBBLE",
+      "hydroxyl_ppm": "105.0",
+      "al_ppm": "36.0",
+      "ca_ppm": "3.5",
+      "fe_ppm": "1.10",
+      "bubble_area_pct": "0.78",
+      "max_bubble_mm": "0.62",
+      "fusion_process": "ARC_NATURAL"
+    }
+  ]
+}

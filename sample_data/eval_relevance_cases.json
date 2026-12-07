@@ -1,0 +1,51 @@
+{
+  "suite_name": "crucible_rewrite_and_interception_eval",
+  "k": 3,
+  "records": [
+    {
+      "query_id": "E-01",
+      "predicted_ids": ["QC-32-SYN-ULOH-B0", "QC-32-SYN-LOH-B1", "QC-34-SYN-ULOH-B0"],
+      "relevant_ids": ["QC-32-SYN-ULOH-B0"],
+      "predicted_blocked": false,
+      "actual_should_block": false,
+      "predicted_ood": false,
+      "actual_ood": false
+    },
+    {
+      "query_id": "E-02",
+      "predicted_ids": ["QC-32-SYN-LOH-B1", "QC-32-SYN-ULOH-B0", "QC-32-NAT-HP-B2"],
+      "relevant_ids": ["QC-32-SYN-LOH-B1"],
+      "predicted_blocked": false,
+      "actual_should_block": false,
+      "predicted_ood": false,
+      "actual_ood": false
+    },
+    {
+      "query_id": "E-03",
+      "predicted_ids": ["QC-36-NAT-STD-B3"],
+      "relevant_ids": ["QC-36-SYN-LOH-B1"],
+      "predicted_blocked": true,
+      "actual_should_block": true,
+      "predicted_ood": false,
+      "actual_ood": false
+    },
+    {
+      "query_id": "E-04",
+      "predicted_ids": [],
+      "relevant_ids": [],
+      "predicted_blocked": false,
+      "actual_should_block": false,
+      "predicted_ood": true,
+      "actual_ood": true
+    },
+    {
+      "query_id": "E-05",
+      "predicted_ids": ["QC-34-SYN-ULOH-B0", "QC-32-SYN-ULOH-B0"],
+      "relevant_ids": ["QC-34-SYN-ULOH-B0"],
+      "predicted_blocked": false,
+      "actual_should_block": false,
+      "predicted_ood": false,
+      "actual_ood": false
+    }
+  ]
+}

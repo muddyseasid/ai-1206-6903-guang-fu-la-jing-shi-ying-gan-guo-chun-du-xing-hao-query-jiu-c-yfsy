@@ -1,0 +1,106 @@
+{
+  "code_version": "2026.12.01",
+  "diameter_inch_range": [28, 36],
+  "supported_inches": [28, 30, 32, 34, 36],
+  "inch_to_mm": "25.4",
+  "diameter_snap_tolerance_mm": "8.0",
+  "purity_grades": {
+    "SYN-ULOH": {
+      "purity_rank": 5,
+      "max_hydroxyl_ppm": "5.0",
+      "max_al_ppm": "8.0",
+      "max_ca_ppm": "0.4",
+      "max_fe_ppm": "0.15",
+      "inner_layer_type": "SYNTHETIC_FUSED"
+    },
+    "SYN-LOH": {
+      "purity_rank": 4,
+      "max_hydroxyl_ppm": "15.0",
+      "max_al_ppm": "12.0",
+      "max_ca_ppm": "0.8",
+      "max_fe_ppm": "0.25",
+      "inner_layer_type": "SYNTHETIC_FUSED"
+    },
+    "SYN-STD": {
+      "purity_rank": 3,
+      "max_hydroxyl_ppm": "30.0",
+      "max_al_ppm": "18.0",
+      "max_ca_ppm": "1.2",
+      "max_fe_ppm": "0.40",
+      "inner_layer_type": "SYNTHETIC_FUSED"
+    },
+    "NAT-HP": {
+      "purity_rank": 2,
+      "max_hydroxyl_ppm": "65.0",
+      "max_al_ppm": "25.0",
+      "max_ca_ppm": "2.0",
+      "max_fe_ppm": "0.70",
+      "inner_layer_type": "HIGH_PURE_NATURAL"
+    },
+    "NAT-STD": {
+      "purity_rank": 1,
+      "max_hydroxyl_ppm": "120.0",
+      "max_al_ppm": "40.0",
+      "max_ca_ppm": "4.0",
+      "max_fe_ppm": "1.20",
+      "inner_layer_type": "STANDARD_NATURAL"
+    }
+  },
+  "bubble_tiers": {
+    "B0_ULTRA_CLEAR": {
+      "tier_rank": 4,
+      "max_area_ratio_pct": "0.05",
+      "max_bubble_diameter_mm": "0.10"
+    },
+    "B1_LOW_BUBBLE": {
+      "tier_rank": 3,
+      "max_area_ratio_pct": "0.15",
+      "max_bubble_diameter_mm": "0.20"
+    },
+    "B2_STANDARD": {
+      "tier_rank": 2,
+      "max_area_ratio_pct": "0.40",
+      "max_bubble_diameter_mm": "0.35"
+    },
+    "B3_REJECT_HIGH_BUBBLE": {
+      "tier_rank": 1,
+      "max_area_ratio_pct": "1.00",
+      "max_bubble_diameter_mm": "0.80"
+    }
+  },
+  "furnace_process_requirements": {
+    "TOPCON_N_TYPE": {
+      "min_purity_rank": 4,
+      "min_bubble_tier_rank": 3,
+      "require_synthetic_inner": true
+    },
+    "HJT_HIGH_LIFE": {
+      "min_purity_rank": 5,
+      "min_bubble_tier_rank": 4,
+      "require_synthetic_inner": true
+    },
+    "PERC_STD": {
+      "min_purity_rank": 2,
+      "min_bubble_tier_rank": 2,
+      "require_synthetic_inner": false
+    },
+    "RECHARGE_CZ": {
+      "min_purity_rank": 4,
+      "min_bubble_tier_rank": 3,
+      "require_synthetic_inner": true
+    }
+  },
+  "beam_search": {
+    "beam_width": 4,
+    "max_depth": 4,
+    "length_penalty_alpha": 0.7,
+    "allow_purity_upgrade": true,
+    "forbid_purity_downgrade": true,
+    "forbid_diameter_downgrade": true
+  },
+  "calibration": {
+    "default_temperature": 1.35,
+    "ood_energy_threshold": -1.25,
+    "ece_bins": 10
+  }
+}
